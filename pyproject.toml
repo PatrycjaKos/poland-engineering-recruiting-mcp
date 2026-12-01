@@ -1,0 +1,6 @@
+[project]
+name = "poland-recruiting-mcp"
+version = "0.1.0"
+description = "MCP server for 2025-2026 Poland engineering recruiting reports"
+requires-python = ">=3.10"
+dependencies = ["mcp>=2.0"]
