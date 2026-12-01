@@ -8,11 +8,14 @@ returns a question to put to the user instead of results.
 from __future__ import annotations
 
 import math
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from mcp.server import MCPServer
+from starlette.requests import Request
+from starlette.responses import HTMLResponse, PlainTextResponse
 
 DATA_DIR = Path(__file__).parent / "data"
 YEAR_RE = re.compile(r"\b(20(?:19|2[0-7]))\b")
@@ -272,9 +275,69 @@ def get_report(slug: str) -> str:
     return r.body.strip()
 
 
-if __name__ == "__main__":
-    import os
+# ------------------------------------------------------------- landing page
+PUBLIC_URL = os.environ.get("PUBLIC_URL", "https://poland-engineering-recruiting-mcp.onrender.com")
+REPO_URL = "https://github.com/PatrycjaKos/poland-engineering-recruiting-mcp"
 
+LANDING_HTML = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poland engineering recruiting reports: Claude connector</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1a1a1a;--mut:#5f6368;--card:#f4f5f7;--bd:#d9dce1;--ac:#1a56db}
+@media(prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#ececec;--mut:#9aa0a6;--card:#1e2126;--bd:#343a42;--ac:#7aa7ff}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:720px;margin:0 auto;padding:32px 20px 56px}
+h1{font-size:1.6rem;margin:0 0 8px}h2{font-size:1.1rem;margin:32px 0 8px}
+p{margin:8px 0}.mut{color:var(--mut)}a{color:var(--ac)}
+.box{display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin:12px 0}
+code{font:14px ui-monospace,Menlo,Consolas,monospace;word-break:break-all;flex:1}
+button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);cursor:pointer}
+ol,ul{padding-left:22px}li{margin:6px 0}
+</style></head><body><main>
+<h1>Poland engineering recruiting reports</h1>
+<p class="mut">A Claude connector (MCP server) for searching 2025-2026 reports on engineering and IT hiring in Poland. It always asks which year you want, so you can compare year over year.</p>
+
+<h2>Try it in Claude</h2>
+<p>Copy the connector address:</p>
+<div class="box"><code id="u">__URL__/mcp</code><button onclick="navigator.clipboard.writeText(document.getElementById('u').textContent);this.textContent='Copied'">Copy</button></div>
+<ol>
+<li>In Claude, open <b>Settings &rarr; Connectors &rarr; Add custom connector</b>.</li>
+<li>Paste the address above, keep the <code style="flex:none">/mcp</code> on the end, leave OAuth blank, and click <b>Add</b>.</li>
+<li>In a chat, enable the connector from the <b>+</b> menu and ask a question.</li>
+</ol>
+<p class="mut">On Team and Enterprise plans an organisation Owner adds the connector first. Free plans allow one custom connector.</p>
+
+<h2>Questions to try</h2>
+<ul>
+<li>How did junior hiring change in Poland between 2025 and 2026?</li>
+<li>What do the reports say about remote vs hybrid work for engineers?</li>
+<li>Which specialisations are seeing the strongest salary growth?</li>
+<li>What does the Pay Transparency law require in job ads?</li>
+</ul>
+
+<h2>Please note</h2>
+<ul>
+<li>Results are summaries compiled from publisher pages and press coverage, not verbatim report text, unless labelled as a verbatim quote. Each carries a confidence rating and source link. Verify against the primary report before quoting.</li>
+<li>Different publishers use different methods, so figures are not always comparable. For example, 2025 posting growth is reported as +44%, +18% or +8.4% depending on the platform.</li>
+<li>This runs on a free host. If it has been idle, the first request can take about a minute.</li>
+</ul>
+
+<p style="margin-top:32px" class="mut">Built with Claude by <a href="https://github.com/PatrycjaKos">@PatrycjaKos</a>. <a href="__REPO__">Source code on GitHub</a>.</p>
+</main></body></html>""".replace("__URL__", PUBLIC_URL).replace("__REPO__", REPO_URL)
+
+
+@mcp.custom_route("/", methods=["GET"])
+async def landing(request: Request) -> HTMLResponse:
+    return HTMLResponse(LANDING_HTML)
+
+
+@mcp.custom_route("/health", methods=["GET"])
+async def health(request: Request) -> PlainTextResponse:
+    return PlainTextResponse("ok")
+
+
+if __name__ == "__main__":
     if os.environ.get("MCP_TRANSPORT", "stdio") == "http":
         # Public/remote mode: stateless streamable HTTP at /mcp. The host's TLS proxy provides https.
         mcp.run(

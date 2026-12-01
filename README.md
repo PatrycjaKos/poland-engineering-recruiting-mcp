@@ -1,53 +1,72 @@
-# Poland recruiting reports: MCP server
+# Poland engineering recruiting reports: a Claude connector
 
-Search 2025-2026 reports on engineering/IT recruiting in Poland (justjoin.it, No Fluff Jobs, Hays, Antal, ABSL and others).
+An MCP server that lets Claude search 2025-2026 reports on engineering and IT hiring in Poland (job boards, recruitment firms, industry bodies, regulation). It always asks which year you want, so you can compare year over year.
 
-## Tools
-| Tool | What it does |
-|---|---|
-| `search_quotes(query, years, all_years, verbatim_only, limit)` | Keyword search across all reports, grouped by year |
-| `list_years()` | Shows which years have material |
-| `list_reports()` | Lists reports with publisher, edition year, data years, confidence |
-| `get_report(slug)` | Full note for one report |
+Built by [@PatrycjaKos](https://github.com/PatrycjaKos) with Claude (Anthropic).
 
-## Year behaviour
-- `search_quotes` will not run without `years` (or `all_years=True`). It returns a question for the user instead.
-- The server `instructions` also tell the model to ask the user for the year(s) first and to offer two years for year-over-year comparison.
-- A server cannot prompt the user itself. It relies on the client model following these instructions. The tool-level refusal is the backstop.
-- Most reports published in 2026 describe 2025 data. Year tags come from the file's `data_years`, overridden by years mentioned in the excerpt text (a heuristic).
+## Try it in Claude (about a minute)
 
-## Run
-```bash
-uv sync            # or: uv pip install "mcp>=2"
-uv run server.py   # stdio
+**Connector address:**
+```
+https://poland-engineering-recruiting-mcp.onrender.com/mcp
 ```
 
-Claude Desktop config (`claude_desktop_config.json`):
+1. In Claude, open **Settings → Connectors → Add custom connector**.
+2. Paste the address above (keep the `/mcp` on the end), leave OAuth blank, and click **Add**.
+3. In a chat, enable the connector from the **+** menu and ask a question.
+
+Notes:
+- On Team and Enterprise plans an organisation Owner adds the connector first. Free plans allow one custom connector.
+- It runs on a free host, so after idle time the first request can take about a minute.
+- The landing page at https://poland-engineering-recruiting-mcp.onrender.com/ repeats these steps.
+
+**Questions to try**
+- How did junior hiring change in Poland between 2025 and 2026?
+- What do the reports say about remote vs hybrid work for engineers?
+- Which specialisations are seeing the strongest salary growth?
+- What does the Pay Transparency law require in job ads?
+
+## What it does
+| Tool | Purpose |
+|---|---|
+| `search_quotes(query, years, all_years, verbatim_only, limit)` | Keyword search across all reports, grouped by year |
+| `list_years()` | Which years have material |
+| `list_reports()` | Reports with publisher, edition year, data years, confidence |
+| `get_report(slug)` | Full note for one report |
+
+**Year handling:** the search will not run without a year. If none is given it returns a question for the user, and the server instructions tell Claude to ask first and to offer two years for comparison. Most reports published in 2026 describe 2025 data, so the data year and the publication year can differ.
+
+## Limits (please read)
+- Entries are **summaries** compiled from publisher pages and press coverage, not verbatim report text. Only a few short verbatim quotes are included and they are labelled. Each report note carries a **confidence rating** and source links. Verify against the primary report before quoting.
+- Publishers use different methods, so figures are not always comparable. For example, 2025 posting growth is reported as +44%, +18% or +8.4% depending on the platform.
+- Coverage is strongest for 2025 and 2026. Earlier years appear only as comparison points inside those reports.
+- Search is keyword-based, not semantic.
+- Several source reports are paywalled, so some notes rely on what the publisher states publicly.
+
+## How the knowledge base grows
+A weekly scheduled agent searches for new reports, checks them against a credibility checklist (named original publisher, stated date and method, Poland scope, primary source read), and opens a **pull request** with the proposed notes. Nothing is published until a human merges it. Merging redeploys the server automatically.
+
+## Run it yourself
+```bash
+uv sync
+uv run server.py                                   # stdio, for Claude Desktop
+MCP_TRANSPORT=http PORT=8080 uv run server.py      # HTTP at http://localhost:8080/mcp
+```
+Claude Desktop config for stdio:
 ```json
 {
   "mcpServers": {
     "poland-recruiting": {
       "command": "uv",
-      "args": ["--directory", "/ABSOLUTE/PATH/TO/poland-recruiting-mcp", "run", "server.py"]
+      "args": ["--directory", "/ABSOLUTE/PATH/TO/this-repo", "run", "server.py"]
     }
   }
 }
 ```
+Deploy: the `Dockerfile` runs on any container host that gives you an HTTPS URL. This one runs on Render and redeploys on every push to `main`. Set `PUBLIC_URL` to your own address so the landing page shows the right connector link.
 
-## Limits
-- Most excerpts are summaries written from search results, not verbatim quotes. They are labelled. Only two short verbatim quotes are included (`## Verbatim quotes` sections). Add more from the primary reports, short and with attribution.
-- Search is simple keyword scoring, not semantic.
-- Year coverage is thin outside 2025-2026.
-- Run over stdio, this works on each user's own machine. Wider access needs HTTP hosting, which is not set up here.
+## Add or edit reports
+Add a markdown file to `data/`. Frontmatter fields: `name` (matches the filename), `edition_year`, `data_years`, `description`, `publisher`, `period`, `sources`, `confidence`, and optionally `search: false` to exclude a file from search. State the year in each bullet, because the search tool uses years in the text to filter results.
 
-## Updating
-Add or edit markdown files in `data/`. Frontmatter fields used: `name`, `edition_year`, `data_years`, `publisher`, `sources`, `confidence`, `search: false` (to exclude a file).
-
-## Public hosting (remote MCP over HTTPS)
-```bash
-MCP_TRANSPORT=http PORT=8080 uv run server.py   # serves http://localhost:8080/mcp (stateless streamable HTTP)
-docker build -t poland-recruiting-mcp . && docker run -p 8080:8080 poland-recruiting-mcp   # untested here
-```
-Deploy the Dockerfile to any container host that gives you an HTTPS URL on the default port 443. Your connector URL is `https://YOUR-HOST/mcp`.
-Users add it in Claude under Settings > Connectors > Add custom connector. Team and Enterprise plans need an Owner to add it for the organization.
-Before announcing it publicly, read the security notes in the setup guide: no auth means anyone can call it, so keep the data public-safe and add rate limiting at the host.
+## Security
+There is no login, so anyone with the URL can use it. The data is public report summaries. Don't put anything private in `data/`.
